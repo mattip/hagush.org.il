@@ -86,7 +86,13 @@ function referrerName(idx, source) {
 }
 const QUESTION_COLUMNS = [
   'Timestamp', 'מועמד.ת', 'שם', 'טלפון', 'אימייל', 'יישוב', 'התפקדות', 'שאלה',
+  'חבר.ת ועידה', 'חבר.ת הסתדרות',
 ];
+
+// 'yes' / 'no' / missing → yesText / noText / '' (blank stays blank, not "no")
+function yesNo(v, yesText = 'כן', noText = 'לא') {
+  return v === 'yes' ? yesText : v === 'no' ? noText : '';
+}
 
 // ── Rate limiting via PropertiesService ──────────────────────────
 function checkRateLimit() {
@@ -297,8 +303,10 @@ function handleQuestion(data, respond) {
     data.phone       || '',
     data.email       || '',
     data.city        || '',
-    data.registered === 'yes' ? 'התפקד/ה' : 'לא התפקד/ה',
+    yesNo(data.registered, 'התפקד/ה', 'לא התפקד/ה'),
     data.question    || '',
+    yesNo(data.congressMember),
+    yesNo(data.histadrutMember),
   ]);
 
   return respond(true, 'תודה! השאלה התקבלה');
@@ -325,7 +333,7 @@ function test_question() {
   const fakeEvent = { postData: { contents: JSON.stringify({
     _token: SECRET_TOKEN, formType: 'question', website: '',
     candidate: 'נעמה לזימי', name: 'ישראל ישראלי', phone: '050-0000000',
-    email: 'test@example.com', city: 'תל אביב', registered: 'no', question: 'מה עמדתך בנושא הדיור?',
+    email: 'test@example.com', city: 'תל אביב', registered: 'no', congressMember: 'yes', histadrutMember: 'no', question: 'מה עמדתך בנושא הדיור?',
   }) } };
   Logger.log(doPost(fakeEvent).getContent());
 }
