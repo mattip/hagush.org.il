@@ -18,6 +18,14 @@ const dataReady = Promise.all([
     // index.json: array of objects {id, name, date, source} or legacy array of strings
     interviewIndex = index;
     allPeople = people.filter((p) => !p.hidden);
+    // Interviewees who aren't in candidates.json still need a popup for their
+    // interview: register them with just an id and name. Their portrait, if
+    // any, is portraits/<id>.webp; openPopup falls back to no photo if it's missing.
+    for (const e of index) {
+      if (e && typeof e === "object" && !people.some((p) => p.id === e.id)) {
+        allPeople.push({ id: e.id, name: e.name || e.id, photos: [`${e.id}.webp`], interviewOnly: true });
+      }
+    }
     // Open popup from URL: ?id=emily_m or ?name=אמיר
     // (We don't rewrite the address bar here — doing so changes how the
     // browser resolves relative URLs on the page, breaking nav links and
@@ -119,7 +127,12 @@ function openPopup(person, pushHistory = true) {
     popupHistory.length > 0 ? "" : "none";
 
   // Photo
-  document.getElementById("popupImg").src = PORTRAITS_DIR + photos[photos.length - 1];
+  const imgEl = document.getElementById("popupImg");
+  imgEl.parentElement.classList.toggle("no-photo", !photos.length);
+  // Interview-only people may not have a portrait file: collapse to the name strip
+  imgEl.onerror = () => imgEl.parentElement.classList.add("no-photo");
+  if (photos.length) imgEl.src = PORTRAITS_DIR + photos[photos.length - 1];
+  else imgEl.removeAttribute("src");
   document.getElementById("popupImg").loading = "eager";
   document.getElementById("popupImg").alt = person.name;
 
@@ -163,7 +176,9 @@ function openPopup(person, pushHistory = true) {
 
   popup.classList.add("open");
   popup.dataset.personId = person.id;
-  initPopupTabs(person.id);
+  const hasProfile = hasLinks || ["age", "home", "activities", "rationale", "recommendation", "minister"]
+    .some((k) => person[k]);
+  initPopupTabs(person.id, hasProfile);
 }
 
 // DOM builder — dynamic values reach the page only via textContent /
@@ -200,6 +215,7 @@ function stripHonorific(name) {
 function linkRecommendation(text) {
   let result = escapeHTML(text);
   for (const person of allPeople) {
+    if (person.interviewOnly) continue;
     const fullName     = escapeHTML(person.name);
     const shortName    = escapeHTML(stripHonorific(person.name));
     // Build list of name variants to try, longest first to avoid partial replacements
@@ -309,7 +325,7 @@ const INTERVIEWS_DIR = "interviews/";
   });
 })();
 
-async function initPopupTabs(candidateId) {
+async function initPopupTabs(candidateId, hasProfile = true) {
   const tabBar     = document.getElementById("popupTabs");
   const profileP   = document.getElementById("panelProfile");
   const interviewP = document.getElementById("panelInterview");
@@ -322,6 +338,7 @@ async function initPopupTabs(candidateId) {
   );
   profileP.style.display = "";
   interviewP.style.display = "none";
+  if (!hasProfile) tabBar.style.display = "none";
 
   // Fetch interview data. Distinguish "no interview" (404 — expected, stay
   // quiet) from "interview exists but is broken" (parse/HTTP error — log loudly
@@ -347,7 +364,9 @@ async function initPopupTabs(candidateId) {
   }
 
   if (data && Array.isArray(data.messages) && data.messages.length > 0) {
-    tabBar.style.display = "flex";
+    // No profile info (e.g. an interviewee who isn't a candidate): show the
+    // interview alone, without a tab bar.
+    tabBar.style.display = hasProfile ? "flex" : "none";
     tabBar.querySelector('[data-tab="interview"]').textContent =
       data.source === "document" ? "עכשיו שואלות!" : "ראיון וואטסאפ";
     try {
@@ -359,7 +378,7 @@ async function initPopupTabs(candidateId) {
     // Switch to interview tab if ?tab=interview is in URL, or if this page
     // defaults to it (ask.html via data-default-tab) and the URL sets no ?tab.
     const requestedTab = new URLSearchParams(window.location.search).get("tab") || DEFAULT_TAB;
-    if (requestedTab === "interview") {
+    if (requestedTab === "interview" || !hasProfile) {
       tabBar.querySelectorAll(".popup-tab").forEach(t =>
         t.classList.toggle("active", t.dataset.tab === "interview")
       );
@@ -406,7 +425,7 @@ function renderChat(data) {
 
     if (p && typeof p === "object") {
       const src = p.url || (p.file ? imgBase + p.file : null);
-      if ((p.type === "image" || p.type === "video" || p.type === "audio") && !src) {
+      if (["image", "video", "audio", "pdf"].includes(p.type) && !src) {
         console.error(
           `Interview "${data.candidate_id}" ${ctx}: ${p.type} item has no "file" or "url" — skipped. Item:`, p);
         return elem("div", { class: `${cls} iv-bubble-broken` }, "⚠️ מדיה חסרה");
@@ -419,9 +438,14 @@ function renderChat(data) {
           elem("button", { class: "iv-video-play", "aria-label": "נגן" }, "▶")));
       if (p.type === "audio") return elem("div", { class: cls },
         elem("audio", { class: "iv-audio", controls: "", src, preload: "metadata" }));
+      // PDF: a link that opens the document in a new tab. Optional "name" is the label.
+      if (p.type === "pdf") return elem("div", { class: cls },
+        elem("a", { class: "iv-pdf", href: src, target: "_blank", rel: "noreferrer" },
+          elem("span", { class: "iv-pdf-icon", "aria-hidden": "true" }, "📄"),
+          elem("span", { class: "iv-pdf-name" }, p.name || p.file || "PDF")));
       if (p.type === "text")  return elem("div", { class: cls }, ...linkifyText(p.text));
       console.error(
-        `Interview "${data.candidate_id}" ${ctx}: unrecognized item (need a string or {type:image|video|audio|text}) — skipped. Item:`, p);
+        `Interview "${data.candidate_id}" ${ctx}: unrecognized item (need a string or {type:image|video|audio|pdf|text}) — skipped. Item:`, p);
       return elem("div", { class: `${cls} iv-bubble-broken` }, "⚠️ תוכן לא נתמך");
     }
 

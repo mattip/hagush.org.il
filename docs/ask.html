@@ -17,8 +17,8 @@
 
     <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;600;700;800&family=Open+Sans:wght@300;400;600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./css/main.css?v=4" />
-    <link rel="stylesheet" href="./css/popup.css?v=1" />
-    <link rel="stylesheet" href="./css/ask.css?v=6" />
+    <link rel="stylesheet" href="./css/popup.css?v=3" />
+    <link rel="stylesheet" href="./css/ask.css?v=7" />
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
   </head>
@@ -98,8 +98,9 @@
       </section>
 
       <!-- ── Question form ── -->
-      <section class="ask-form-section" id="askFormSection">
-        <div class="ask-form-banner">יש לי שאלה למרואיין.ת &gt;</div>
+      <!-- Collapsed (closed <details>) unless there are upcoming interviews; init() opens it. -->
+      <details class="ask-form-section" id="askFormSection">
+        <summary class="ask-form-banner">יש לי שאלה למרואיין.ת</summary>
 
         <div class="ask-form-wrap">
           <form id="askForm" class="ask-form" novalidate>
@@ -162,7 +163,7 @@
             </a>
           </div>
         </div>
-      </section>
+      </details>
 
       <!-- ── Past interviews ── -->
       <section class="ask-section ask-past" id="past">
@@ -275,7 +276,7 @@
       </div>
     </div>
 
-    <script src="./js/app.js?v=21" data-default-tab="interview"></script>
+    <script src="./js/app.js?v=24" data-default-tab="interview"></script>
     <script>
     const SUBMIT_URL = "/api/question";
     const TOKEN      = "NachshavBaot2026";
@@ -343,6 +344,7 @@
             .sort((a, b) => (a.date + (a.time || "")).localeCompare(b.date + (b.time || "")));
           renderUpcoming(upcoming);
           renderCandidateRadios(upcoming);
+          document.getElementById("askFormSection").open = upcoming.length > 0;
         } catch (err) {
           console.error("Failed to load upcoming interviews:", err);
           renderUpcoming([]);
@@ -357,7 +359,8 @@
           return {
             candidate_id: cid,
             candidate_name: c ? c.name : (isObj ? entry.name : cid),
-            candidate_photo: c && c.photos && c.photos[2] ? c.photos[2] : "",
+            // Candidates have 3 portraits (use _03); interview-only people have one
+            candidate_photo: (c && c.photos && (c.photos[2] || c.photos[c.photos.length - 1])) || "",
             date: isObj ? (entry.date || "") : "",
             time: "00:00",
             day_label: isObj ? (entry.date || "") : "",
@@ -496,6 +499,8 @@
     });
 
     // ── Past interview cards ──
+    // Interviews before this date were with election candidates (styled in steel).
+    const CANDIDATE_ERA_END = "2026-08-01";
     function renderPast(interviews) {
       const list = document.getElementById("pastList");
       if (!interviews.length) {
@@ -512,7 +517,10 @@
         const href = `ask.html?id=${encodeURIComponent(iv.candidate_id)}&tab=interview`;
 
         const isDoc = iv.source === "document";
-        const card = el("a", { class: isDoc ? "past-card past-card--doc" : "past-card", href },
+        const cls = ["past-card",
+          isDoc && "past-card--doc",
+          iv.date && iv.date < CANDIDATE_ERA_END && "past-card--candidate"].filter(Boolean).join(" ");
+        const card = el("a", { class: cls, href },
           isDoc ? null : el("span", { class: "pc-date", text: dateStr }),
           el("div", { class: "pc-info" },
             el("p", { class: "pc-name", text: iv.candidate_name }),
@@ -520,6 +528,9 @@
           ),
           photo ? el("img", { class: "pc-photo", src: `${PORTRAITS}/${photo}`, alt: iv.candidate_name || "" }) : null,
         );
+        // Interview-only people may have no portrait file yet
+        const img = card.querySelector(".pc-photo");
+        if (img) img.addEventListener("error", () => img.remove());
 
         if (person) {
           card.addEventListener("click", (e) => {

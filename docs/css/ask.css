@@ -172,6 +172,27 @@ body {
   margin: 0 1.5rem;
 }
 
+/* The banner is the <summary> of a <details>: click to open/close the form */
+.ask-form-banner {
+  display: block;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+.ask-form-banner::-webkit-details-marker { display: none; }
+.ask-form-banner::after {
+  content: "▾";
+  display: inline-block;
+  margin-inline-start: 8px;
+  transition: transform 0.2s;
+}
+.ask-form-section:not([open]) .ask-form-banner {
+  border-radius: 8px;
+}
+.ask-form-section:not([open]) .ask-form-banner::after {
+  transform: rotate(90deg);
+}
+
 .ask-form-wrap {
   background: #fff;
   margin: 0 1.5rem;
@@ -316,6 +337,11 @@ body {
   color: #fff;
   text-decoration: none;
   transition: filter 0.15s;
+}
+
+/* Election-candidate interviews (before Aug 2026): steel palette */
+.past-card--candidate {
+  background: linear-gradient(135deg, var(--steel, #7a9eb8), #4a6f8a);
 }
 
 .past-card:hover {
