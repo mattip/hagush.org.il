@@ -67,6 +67,16 @@
         <p>
 למידע נוסף: <a class="link" href="https://docs.google.com/document/d/1P_0QDePUXKOh6XF1QMWD8qglkHk9zZSdmdUTY-HuVuY/edit?usp=sharing"> נייר העמדה</a> שהוגש להנהלת המפלגה לקראת הדיון בנושא הבחירות בהסתדרות.
         </p>
+        <div class="past-list ask-featured">
+          <a class="past-card" id="navaCard" href="ask.html?id=nava_p&amp;tab=interview">
+            <span class="pc-date">30.11</span>
+            <div class="pc-info">
+              <p class="pc-name">עו"ד נאוה פינצ'וק אלכסנדר</p>
+              <p class="pc-type">ראיון חי · וואטסאפ</p>
+            </div>
+            <img class="pc-photo" src="portraits/nava_p.webp" alt="עו&quot;ד נאוה פינצ'וק אלכסנדר" />
+          </a>
+        </div>
         <p>
 <a class="link" href="https://docs.google.com/forms/d/e/1FAIpQLSeV9yeyJRNLuOBNL66kouVtzHkG4FudqgHJHq2POQCnnHQiNw/viewform"> עצומה לחברי הנהלת הדמוקרטים</a>
 
@@ -159,7 +169,7 @@
 
       <!-- ── Past interviews ── -->
       <section class="ask-section ask-past" id="past">
-        <h2 class="ask-past-title">ראיונות קודמים</h2>
+        <h2 class="ask-past-title"> ראיונות קודמים (מעומדים לפריימריז) </h2>
         <div class="past-list" id="pastList"></div>
       </section>
 
@@ -524,20 +534,32 @@
         const img = card.querySelector(".pc-photo");
         if (img) img.addEventListener("error", () => img.remove());
 
-        if (person) {
-          card.addEventListener("click", (e) => {
-            e.preventDefault();
-            const url = new URL(location);
-            url.searchParams.set("id", iv.candidate_id);
-            url.searchParams.set("tab", "interview");
-            history.replaceState(null, "", url);
-            openPopup(person, false);
-          });
-        }
+        if (person) openInterviewOnClick(card, person);
 
         list.appendChild(card);
       });
     }
+
+    function openInterviewOnClick(card, person) {
+      card.addEventListener("click", (e) => {
+        e.preventDefault();
+        const url = new URL(location);
+        url.searchParams.set("id", person.id);
+        url.searchParams.set("tab", "interview");
+        history.replaceState(null, "", url);
+        openPopup(person, false);
+      });
+    }
+
+    // Nava's interview is featured in the "this week" section rather than
+    // listed in interviews/index.json, so register nava_p for the popup here and
+    // re-sync so a ?id=nava_p deep link opens it.
+    dataReady.then(() => {
+      const nava = { id: "nava_p", name: "עו\"ד נאוה פינצ'וק אלכסנדר", photos: ["nava_p.webp"], interviewOnly: true };
+      allPeople.push(nava);
+      openInterviewOnClick(document.getElementById("navaCard"), nava);
+      syncPopupToUrl("featured");
+    });
 
     init();
     </script>
