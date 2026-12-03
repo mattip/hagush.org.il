@@ -24,7 +24,7 @@ const QUESTIONS_SHEET_ID = '1USJ73gtWzgZm5tXczp0S-EFn34mbxIoS8AfbKd7XX6k';
 // ── Column headers ────────────────────────────────────────────────
 const JOIN_COLUMNS = [
   'Timestamp', 'איך הגעת', 'first_name', 'family_name',
-  'tel', 'registered', 'home', 'id_num', 'referrer', 'email',
+  'tel', 'registered', 'home', 'id_num', 'referrer', 'email', 'congress',
 ];
 
 // referrer index (?referrer=N, 1-based) -> name. Edit/extend this list as needed.
@@ -241,7 +241,7 @@ function doPost(e) {
 
 // ── Join form 
 function handleJoin(data, respond) {
-  const required = ['firstName', 'lastName', 'phone', 'registered'];
+  const required = ['firstName', 'lastName', 'phone'];
   for (const field of required) {
     if (!data[field] || String(data[field]).trim() === '') {
       logRejection('missing: ' + field, data);
@@ -255,11 +255,12 @@ function handleJoin(data, respond) {
     data.firstName   || '',
     data.lastName    || '',
     data.phone       || '',
-    data.registered === 'yes' ? 'התפקד/ה' : 'לא התפקד/ה',
+    yesNo(data.registered, 'התפקד/ה', 'לא התפקד/ה'),
     data.city        || '',
     data.idNumber    || '',
     referrerName(data.referrer, data.source),
     data.email       || '',
+    yesNo(data.congressMember),
   ]);
 
   return respond(true, 'תודה! הפרטים התקבלו בהצלחה');
@@ -324,7 +325,7 @@ function test_join() {
   const fakeEvent = { postData: { contents: JSON.stringify({
     _token: SECRET_TOKEN, website: '', source: 'whatsapp',
     firstName: 'ישראל', lastName: 'ישראלי', phone: '050-0000000',
-    registered: 'yes', city: 'תל אביב', idNumber: '', email: 'test@example.com',
+    registered: 'yes', congressMember: '', city: 'תל אביב', idNumber: '', email: 'test@example.com',
   }) } };
   Logger.log(doPost(fakeEvent).getContent());
 }

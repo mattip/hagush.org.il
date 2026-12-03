@@ -55,12 +55,15 @@ service cloud.firestore {
         && optStr(request.resource.data, 'idNumber',  20)
         && validStr(request.resource.data.source,    256)
         && validStr(request.resource.data.referrer,  256)
-        && (request.resource.data.registered is bool || request.resource.data.registered is string);
+        && (request.resource.data.registered is bool || request.resource.data.registered is string)
+        && (!('congressMember' in request.resource.data)
+            || request.resource.data.congressMember is bool
+            || validStr(request.resource.data.congressMember, 10));
     }
     function validImportDoc() {
       return request.resource.data.ts is timestamp
         && request.resource.data.keys().hasOnly(
-          ['ts','firstName','lastName','phone','email','city','idNumber','registered','referrer','source','importBatchId','importedAt'])
+          ['ts','firstName','lastName','phone','email','city','idNumber','registered','congressMember','referrer','source','importBatchId','importedAt'])
         && validStr(request.resource.data.importBatchId, 64)
         && request.resource.data.importedAt is timestamp
         && validJoinFields();
@@ -69,7 +72,7 @@ service cloud.firestore {
       // Anonymous public submission from the join form.
       allow create: if request.resource.data.ts is timestamp
         && request.resource.data.keys().hasOnly(
-          ['ts','firstName','lastName','phone','email','city','idNumber','registered','referrer','source'])
+          ['ts','firstName','lastName','phone','email','city','idNumber','registered','congressMember','referrer','source'])
         && validJoinFields();
       // Admin CSV import: same fields plus import audit metadata.
       allow create: if isAdmin() && validImportDoc();
