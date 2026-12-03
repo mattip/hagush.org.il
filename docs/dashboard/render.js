@@ -26,6 +26,12 @@ const createPartyChips = (reg) => {
   return '<span class="muted">—</span>';
 };
 
+const createCongressChip = (reg) => {
+  if (reg.congressMember === true) return '<span class="chip green">ציר/ה</span>';
+  if (reg.congressMember === false) return '<span class="muted">לא</span>';
+  return '<span class="muted">—</span>';
+};
+
 const renderSubmissionsTable = (registrations, referrers, showEmail) => {
   const rows = registrations
     .slice()
@@ -33,7 +39,7 @@ const renderSubmissionsTable = (registrations, referrers, showEmail) => {
     .slice(0, RECENT_ROWS_LIMIT);
 
   if (!rows.length) {
-    const colSpan = showEmail ? 6 : 5;
+    const colSpan = showEmail ? 7 : 6;
     return `<tr><td colspan="${colSpan}"><div class="empty">אין הרשמות בטווח שנבחר</div></td></tr>`;
   }
 
@@ -47,6 +53,7 @@ const renderSubmissionsTable = (registrations, referrers, showEmail) => {
       ${emailCell}
       <td class="muted">${escapeHtml(referrers.get(reg.referrer)?.name || reg.referrer || "—")}</td>
       <td>${createPartyChips(reg)}</td>
+      <td>${createCongressChip(reg)}</td>
       <td class="muted">${formatRelativeTime(toDate(reg.createdAt))}</td>
     </tr>`;
   }).join("");
@@ -69,6 +76,7 @@ const renderRecentSubmissionsSection = (registrations, referrers, showEmail) => 
             ${emailHeader}
             <th>מפנה</th>
             <th>התפקדות למפלגה</th>
+            <th>ציר/ה בועידה</th>
             <th>נרשם/ה</th>
           </tr>
         </thead>

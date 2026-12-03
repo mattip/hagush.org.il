@@ -10,6 +10,7 @@
  * @property {string}           email
  * @property {string}           referrer     - Raw referrer code from the form (e.g. "18", "clm-123").
  * @property {boolean|null}     partyRegistered
+ * @property {boolean|null}     congressMember - null for submissions made before the field existed.
  * @property {*}                createdAt
  */
 
@@ -35,6 +36,12 @@ export const transformSubmissionToRegistration = (submission) => {
       submission.registered === "yes"
         ? true
         : submission.registered === "no"
+          ? false
+          : null,
+    congressMember:
+      submission.congressMember === "yes"
+        ? true
+        : submission.congressMember === "no"
           ? false
           : null,
     createdAt: submission.ts,
