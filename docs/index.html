@@ -139,32 +139,14 @@
               </div>
 
               <div class="jf-field">
-                <p class="jf-label">התפקדות לדמוקרטים <span class="jf-req">*</span></p>
                 <label class="jf-radio">
-                  <input type="radio" name="registered" value="yes" required />
-                  התפקדתי לדמוקרטים
+                  <input type="checkbox" id="jf-registered" name="registered" />
+                  אני פקוד/ה לדמוקרטים
                 </label>
-                <div class="jf-note" id="jf-note-yes" style="display:none">
-                  ממליצות לבדוק <a href="https://l.democrats.org.il/baot" target="_blank" rel="noreferrer">בלינק שלנו</a> שאתם אכן רשומים.
-                </div>
                 <label class="jf-radio">
-                  <input type="radio" name="registered" value="no" />
-                  עוד לא התפקדתי
+                  <input type="checkbox" id="jf-congress" name="congressMember" />
+                  אני ציר/ה בועידה
                 </label>
-                <div class="jf-note jf-note-urgent" id="jf-note-no" style="display:none">
-                  על מנת להיות חלק מעכשיו באות ולהשפיע בפריימריז, יש להתפקד לדמוקרטים:
-                  <a href="https://l.democrats.org.il/baot" target="_blank" rel="noreferrer">להתפקדות</a>
-                </div>
-              </div>
-
-              <div class="jf-field">
-                <label class="jf-label" for="jf-city">שם יישוב</label>
-                <input class="jf-input" id="jf-city" name="city" type="text" autocomplete="address-level2" />
-              </div>
-
-              <div class="jf-field">
-                <label class="jf-label" for="jf-source">שמעתי על <b>עכשיו באות!</b> דרך:</label>
-                <input class="jf-input" id="jf-source" name="source" type="text"/>
               </div>
 
 
@@ -188,8 +170,6 @@
             const TOKEN      = "NachshavBaot2026";
 
             const form    = document.getElementById("joinForm");
-            const noteYes = document.getElementById("jf-note-yes");
-            const noteNo  = document.getElementById("jf-note-no");
             const errBox  = document.getElementById("jf-error");
             const success = document.getElementById("jf-success");
 
@@ -199,14 +179,6 @@
               form.referrer.value = refParam;
               document.getElementById("signup").scrollIntoView({ behavior: "smooth" });
             }
-
-            // Show/hide registration notes on radio change
-            form.querySelectorAll("input[name='registered']").forEach(r => {
-              r.addEventListener("change", () => {
-                noteYes.style.display = r.value === "yes" ? "block" : "none";
-                noteNo.style.display  = r.value === "no"  ? "block" : "none";
-              });
-            });
 
             form.addEventListener("submit", async (e) => {
               e.preventDefault();
@@ -224,13 +196,14 @@
               const data = {
                 _token:     TOKEN,
                 website:    form.website.value,   // honeypot — must stay empty
-                source:     form.source.value,
+                source:     "",   // field removed; kept as "" for Firestore rules
                 firstName:  form["firstName"].value.trim(),
                 lastName:   form["lastName"].value.trim(),
                 phone:      form.phone.value.trim(),
                 email:      form.email.value.trim(),
-                registered: form.registered.value,
-                city:       form.city.value.trim(),
+                registered:     form.registered.checked ? "yes" : "no",
+                congressMember: form.congressMember.checked ? "yes" : "no",
+                city:       "",   // field removed; kept as "" for Firestore rules
                 referrer:   form.referrer.value,
               };
 
