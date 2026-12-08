@@ -1,3 +1,5 @@
+// hagush.org.il Firestore rules — version 2026-12-08 (delegates login, activity log)
+// Bump this line on every change, so the console shows which version is published.
 rules_version = '2';
 
 service cloud.firestore {
@@ -165,6 +167,64 @@ service cloud.firestore {
       allow write: if isAdmin()
         && validStr(request.resource.data.name, 200)
         && request.resource.data.active is bool;
+    }
+
+    // ── congress delegates (SMS login) ────────────────────────────────────────
+    // delegates/{phone}: doc id is the phone in E.164 (+9725XXXXXXXX), created by
+    // an admin (dashboard CSV import) with { firstName, lastName }. A user signed in with Firebase phone auth
+    // may read their own doc (that read is the "am I on the list" check) and
+    // record their signup/consent on it — nothing else.
+    function phoneAuthed() { return authed() && 'phone_number' in request.auth.token; }
+    function isDelegate() {
+      return phoneAuthed()
+        && exists(/databases/$(database)/documents/delegates/$(request.auth.token.phone_number))
+        && get(/databases/$(database)/documents/delegates/$(request.auth.token.phone_number)).data.get('blocked', false) != true;
+    }
+    match /delegates/{phone} {
+      allow read, write: if isAdmin();
+      allow get: if phoneAuthed() && request.auth.token.phone_number == phone;
+      allow update: if phoneAuthed() && request.auth.token.phone_number == phone
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(
+          ['loginFirstName','loginLastName','email','confirmedDelegate','acceptsMessages','acceptsEthics','uid','signedUpAt'])
+        && validStr(request.resource.data.loginFirstName, 100)
+        && validStr(request.resource.data.loginLastName, 100)
+        && validStr(request.resource.data.email, 254)
+        && request.resource.data.confirmedDelegate == true
+        && request.resource.data.acceptsMessages == true
+        && request.resource.data.acceptsEthics == true
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.signedUpAt == request.time;
+    }
+    // delegate_keys/{sha256(normalised "first last" + "|" + phone)}: empty docs, one per
+    // delegate, maintained by the dashboard's צירים tab. Anyone may test a single
+    // fingerprint (the login page does, before requesting an SMS), which needs
+    // both the name and the phone; nobody but an admin may list them.
+    match /delegate_keys/{key} {
+      allow get:         if true;
+      allow list, write: if isAdmin();
+    }
+    // Activity log for the delegates area, shown on the dashboard. Written by
+    // the browser, mostly before the visitor is signed in (a failed SMS or a
+    // wrong code has no session), so creation is anonymous like join_form.
+    // Block/unblock/import rows can only be written by an admin.
+    match /delegate_events/{id} {
+      allow read:   if isAdmin();
+      allow create: if request.resource.data.keys().hasOnly(['ts','action','success','phone','detail','by'])
+        && request.resource.data.ts == request.time
+        && request.resource.data.action in
+            ['precheck','sms_request','code_verify','login','visit','logout','block','unblock','import']
+        && (!(request.resource.data.action in ['block','unblock','import']) || isAdmin())
+        && request.resource.data.success is bool
+        && optStr(request.resource.data, 'phone',   20)
+        && optStr(request.resource.data, 'detail', 100)
+        && optStr(request.resource.data, 'by',     254);
+      allow update, delete: if false;
+    }
+    // Members-only content, for when the delegates pages need something that
+    // must not be public (anything under docs/ is).
+    match /delegates_content/{id} {
+      allow read:  if isDelegate() || isAdmin();
+      allow write: if isAdmin();
     }
 
     // ── management ────────────────────────────────────────────────────────────
