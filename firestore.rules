@@ -1,4 +1,4 @@
-// hagush.org.il Firestore rules — version 2026-12-08 (delegates login, activity log)
+// hagush.org.il Firestore rules — version 2026-12-09 (delegate requests + names list)
 // Bump this line on every change, so the console shows which version is published.
 rules_version = '2';
 
@@ -203,17 +203,38 @@ service cloud.firestore {
       allow get:         if true;
       allow list, write: if isAdmin();
     }
+    // delegate_requests/{phone}: filed by the login page when a name + phone is
+    // not on the list. One per phone: the doc id is the phone, and only a
+    // create is open to the public, so a second attempt is refused. The page
+    // cannot tell (and must not learn) whether the phone is already a delegate
+    // under another name; the dashboard sorts that out. Admins approve/reject.
+    match /delegate_requests/{phone} {
+      allow read, update, delete: if isAdmin();
+      allow create: if phone.matches('^[+]9725[0-9]{8}$')
+        && request.resource.data.keys().hasOnly(['firstName','lastName','email','status','ts'])
+        && validStr(request.resource.data.firstName, 100)
+        && validStr(request.resource.data.lastName, 100)
+        && validStr(request.resource.data.email, 254)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.ts == request.time;
+    }
+    // delegate_names/{normalised full name}: delegates we know by name only (no
+    // phone). Used by the dashboard to hint whether a request is genuine.
+    match /delegate_names/{id} {
+      allow read, write: if isAdmin();
+    }
     // Activity log for the delegates area, shown on the dashboard. Written by
     // the browser, mostly before the visitor is signed in (a failed SMS or a
     // wrong code has no session), so creation is anonymous like join_form.
-    // Block/unblock/import rows can only be written by an admin.
+    // Admin actions (block, import, approve, …) can only be written by an admin.
     match /delegate_events/{id} {
       allow read:   if isAdmin();
       allow create: if request.resource.data.keys().hasOnly(['ts','action','success','phone','detail','by'])
         && request.resource.data.ts == request.time
         && request.resource.data.action in
-            ['precheck','sms_request','code_verify','login','visit','logout','block','unblock','import']
-        && (!(request.resource.data.action in ['block','unblock','import']) || isAdmin())
+            ['precheck','request','sms_request','code_verify','login','visit','logout',
+             'block','unblock','import','approve','reject','clear','email']
+        && (!(request.resource.data.action in ['block','unblock','import','approve','reject','clear','email']) || isAdmin())
         && request.resource.data.success is bool
         && optStr(request.resource.data, 'phone',   20)
         && optStr(request.resource.data, 'detail', 100)

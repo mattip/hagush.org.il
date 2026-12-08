@@ -55,8 +55,11 @@ const parseCsv = (text) => {
 /**
  * @param {string} text - CSV file contents; first row is the header
  * @param {(raw: string) => string|null} toE164 - phone normaliser
- * @returns {{rows: {firstName: string, lastName: string, phone: string, email: string}[], skipped: number[]}}
- *   rows are unique by phone (last one wins); skipped holds 1-based file line numbers.
+ * @returns {{rows: {firstName: string, lastName: string, phone: string, email: string}[],
+ *            names: {firstName: string, lastName: string}[], skipped: number[]}}
+ *   rows have a valid mobile and are unique by phone (last one wins); names are
+ *   the rows with an empty phone cell; skipped holds 1-based file line numbers
+ *   of rows with a missing name or a phone that is not a valid mobile.
  */
 export const parseDelegatesCsv = (text, toE164) => {
   const [header, ...lines] = parseCsv(text);
@@ -76,23 +79,26 @@ export const parseDelegatesCsv = (text, toE164) => {
     return titles.findIndex((t) => (KEYWORDS[key] || []).some((word) => t.includes(word)));
   };
   const idx = { first: col("first"), last: col("last"), phone: col("phone"), email: col("email") };
-  if (idx.phone < 0 || idx.first < 0 || idx.last < 0) {
+  if (idx.first < 0 || idx.last < 0) {
     throw new Error(
-      "לא נמצאו העמודות הדרושות בשורת הכותרת. צריך עמודות נפרדות: שם פרטי, שם משפחה, טלפון.\n" +
+      "לא נמצאו העמודות הדרושות בשורת הכותרת. צריך עמודות נפרדות: שם פרטי, שם משפחה (וטלפון, אם יש).\n" +
         "הכותרות שנמצאו בקובץ: " + header.map((h) => JSON.stringify(h)).join(", ")
     );
   }
 
   const byPhone = new Map();
+  const names = new Map(); // "first|last" → row, for delegates with no phone
   const skipped = [];
   lines.forEach((line, i) => {
     const get = (j) => (j >= 0 ? (line[j] || "").trim() : "");
     const clean = (j) => get(j).replace(/\s+/g, " ").slice(0, 100);
     const firstName = clean(idx.first);
     const lastName = clean(idx.last);
-    const phone = toE164(get(idx.phone));
-    if (!firstName || !lastName || !phone) return skipped.push(i + 2);
+    const rawPhone = get(idx.phone);
+    const phone = toE164(rawPhone);
+    if (!firstName || !lastName || (rawPhone && !phone)) return skipped.push(i + 2);
+    if (!phone) return names.set(`${firstName}|${lastName}`, { firstName, lastName });
     byPhone.set(phone, { firstName, lastName, phone, email: get(idx.email).slice(0, 254) });
   });
-  return { rows: [...byPhone.values()], skipped };
+  return { rows: [...byPhone.values()], names: [...names.values()], skipped };
 };

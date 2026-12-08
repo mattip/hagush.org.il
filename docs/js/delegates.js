@@ -20,6 +20,7 @@ import {
   getDoc,
   getFirestore,
   serverTimestamp,
+  setDoc,
   updateDoc,
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { FIREBASE_CONFIG } from "./utils/firebase-config.js";
@@ -43,15 +44,18 @@ const setError = (id, msg) => {
 const NOT_LISTED =
   "המספר הזה לא מופיע ברשימת הצירים שלנו. אם זו טעות, כתבו לנו: achshavbaot@gmail.com";
 
-const NO_MATCH =
-  "השם ומספר הטלפון אינם תואמים לרשימת הצירים שלנו. הקלידו את שמכם כפי שנרשמתם כצירים. " +
-  "אם זו טעות, כתבו לנו: achshavbaot@gmail.com";
+// Shown to everyone whose name + phone is not on the list, whatever the reason
+// (unknown person, misspelt name, request already waiting): a more specific
+// answer would tell a stranger whether a phone number belongs to a delegate.
+const REQUEST_FILED =
+  "לא מצאנו אותך ברשימת הצירים. הפרטים הועברו לאישור, ונחזור אליך בוואטסאפ. " +
+  "אם את/ה ציר/ה רשום/ה, בדקו שהשם מאוית כמו ברישום ונסו שוב.";
 const BLOCKED = "הכניסה שלך לאזור הצירים נחסמה. לבירורים: achshavbaot@gmail.com";
 
 /**
  * Append a row to the activity log shown on the dashboard's delegates tab.
  * Best-effort: logging must never break the login flow.
- * action: precheck | sms_request | code_verify | login | visit | logout
+ * action: request | sms_request | code_verify | login | visit | logout
  */
 const logEvent = async (action, success, phone, detail) => {
   try {
@@ -66,6 +70,50 @@ const logEvent = async (action, success, phone, detail) => {
     await Promise.race([write, new Promise((resolve) => setTimeout(resolve, 3000))]);
   } catch (err) {
     console.error("activity log failed:", err);
+  }
+};
+
+// Same endpoint and token as the join form (Cloudflare Worker → Apps Script).
+const ALERT_URL = "/api/question";
+const ALERT_TOKEN = "NachshavBaot2026";
+
+/**
+ * File a request for an admin to approve someone who is not on the list, and
+ * email the admins about it. One request per phone: the rules refuse a second
+ * one, which is logged and otherwise ignored. Never throws.
+ */
+const fileRequest = async ({ firstName, lastName, email, phone }) => {
+  try {
+    await setDoc(doc(db, "delegate_requests", phone), {
+      firstName,
+      lastName,
+      email,
+      status: "pending",
+      ts: serverTimestamp(),
+    });
+  } catch (err) {
+    const waiting = err?.code === "permission-denied";
+    if (!waiting) console.error(err);
+    logEvent("request", false, phone, waiting ? "already_waiting" : err?.code);
+    return;
+  }
+  logEvent("request", true, phone, `${firstName} ${lastName}`);
+  try {
+    await fetch(ALERT_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        _token: ALERT_TOKEN,
+        website: "",
+        formType: "delegate_request",
+        firstName,
+        lastName,
+        phone,
+        email,
+      }),
+    });
+  } catch (err) {
+    console.error("request alert failed:", err); // the dashboard still lists it
   }
 };
 
@@ -128,6 +176,7 @@ const showStep = (step) => {
 $("dl-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   setError("dl-error", "");
+  setError("dl-info", "");
 
   const firstName = $("dl-first").value.trim();
   const lastName = $("dl-last").value.trim();
@@ -155,8 +204,8 @@ $("dl-form").addEventListener("submit", async (e) => {
       return setError("dl-error", authMessage(err));
     }
     if (!listed) {
-      logEvent("precheck", false, phone, "not_listed");
-      return setError("dl-error", NO_MATCH);
+      await fileRequest({ firstName, lastName, email, phone });
+      return setError("dl-info", REQUEST_FILED);
     }
 
     const throttled = smsThrottleMessage();
