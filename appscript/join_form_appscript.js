@@ -15,6 +15,15 @@ const EVENT_COLUMNS = [
   'server_time', 'client_ts', 'candidateId', 'candidateName', 'via',
 ];
 
+// Delegates area: a login attempt by someone not on the delegates list files a
+// request (in Firestore, by the page) and pings this script to email the admins.
+// Comma-separated addresses. Own hourly cap so a flood can neither block real
+// signups nor burn the daily MailApp quota.
+const DELEGATE_ALERT_EMAILS    = 'matti.picus@gmail.com';
+const DELEGATE_ALERT_RATE_MAX  = 30;
+const DELEGATE_ALERT_RATE_SECS = 3600;
+const DELEGATE_DASHBOARD_URL   = 'https://hagush.org.il/dashboard/#delegates';
+
 // Join form
 const JOIN_SHEET_ID      = '1aqY3Mi045S0oD6cCuPaPhto5kWWZd_MM6mnCb6lvwbQ';
 // Questions form
@@ -219,6 +228,12 @@ function doPost(e) {
     return respond(true, 'ok');
   }
 
+  // 2.6 Delegate request alerts — own cap, same reasoning as events.
+  if ((data.formType || '') === 'delegate_request') {
+    try { handleDelegateRequest(data); } catch (err) { Logger.log('delegate alert error: ' + err); }
+    return respond(true, 'ok');
+  }
+
   // 3. Rate limit (forms only)
   if (!checkRateLimit()) {
     logRejection('rate_limit', data);
@@ -311,6 +326,40 @@ function handleQuestion(data, respond) {
   ]);
 
   return respond(true, 'תודה! השאלה התקבלה');
+}
+
+// ── Delegate request alert (email only; the request itself is in Firestore) 
+function checkDelegateAlertCap() {
+  const props = PropertiesService.getScriptProperties();
+  const now   = Math.floor(Date.now() / 1000);
+
+  let window = parseInt(props.getProperty('dr_window') || '0');
+  let count  = parseInt(props.getProperty('dr_count')  || '0');
+
+  if (now - window > DELEGATE_ALERT_RATE_SECS) {
+    window = now;
+    count  = 0;
+  }
+
+  count++;
+  props.setProperties({ dr_window: String(window), dr_count: String(count) });
+
+  return count <= DELEGATE_ALERT_RATE_MAX;
+}
+
+function handleDelegateRequest(data) {
+  if (!checkDelegateAlertCap()) return;   // cap hit → drop; the dashboard still lists it
+  const clip = (v, n) => String(v || '').replace(/[\r\n]+/g, ' ').substring(0, n);
+  const name = (clip(data.firstName, 100) + ' ' + clip(data.lastName, 100)).trim();
+  MailApp.sendEmail({
+    to: DELEGATE_ALERT_EMAILS,
+    subject: 'בקשת כניסה לאזור הצירים: ' + name,
+    body: 'מישהו שאינו ברשימת הצירים ניסה להיכנס לאזור הצירים, ונפתחה עבורו בקשה.\n\n'
+      + 'שם: ' + name + '\n'
+      + 'טלפון: ' + clip(data.phone, 30) + '\n'
+      + 'אימייל: ' + clip(data.email, 254) + '\n\n'
+      + 'לאישור או דחייה: ' + DELEGATE_DASHBOARD_URL + '\n',
+  });
 }
 
 // ── Verify endpoint is live ───────────────────────────────────────
