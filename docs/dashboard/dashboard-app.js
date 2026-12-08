@@ -27,6 +27,7 @@ import {
 import { render } from "./render.js";
 import { fetchReferrers } from "./referrers/referrers.api.js";
 import { ROLE_LABELS } from "./roles.js";
+import { loadDelegatesTab } from "./delegates-tab.js";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Firebase
@@ -67,6 +68,7 @@ const auditLogin = async (email, status) => {
 };
 
 const handleAuth = async (user) => {
+  loadedTabs.clear();
   if (!user) {
     hide(getById("dash"));
     hide(getById("noaccess"));
@@ -102,7 +104,7 @@ const handleAuth = async (user) => {
   hide(getById("noaccess"));
   show(getById("dash"));
   initializeChrome();
-  loadData();
+  activateTab(location.hash.slice(1));
 };
 
 getById("login-btn").addEventListener("click", async () => {
@@ -134,7 +136,50 @@ onAuthStateChanged(auth, handleAuth);
 const initializeChrome = () => {
   getById("role-badge").textContent = ROLE_LABELS[userIdentity.role] || userIdentity.role;
   getById("user-email").textContent = userIdentity.email;
+  // The delegates list is readable by admins only (firestore.rules).
+  tabButton("delegates").classList.toggle("hidden", userIdentity.role !== "admin");
 };
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Tabs
+// ─────────────────────────────────────────────────────────────────────────────
+
+const TABS = {
+  members: () => loadData(),
+  delegates: () =>
+    loadDelegatesTab({
+      db,
+      container: getById("tab-delegates"),
+      adminEmail: userIdentity.email,
+    }).then(markUpdated),
+};
+let activeTab = "members";
+const loadedTabs = new Set();
+
+const tabButton = (name) => document.querySelector(`#tabs [data-tab="${name}"]`);
+const markUpdated = () => {
+  getById("updated").textContent = "עודכן " + formatRelativeTime(new Date());
+};
+
+const activateTab = (name) => {
+  if (!TABS[name] || tabButton(name).classList.contains("hidden")) name = "members";
+  activeTab = name;
+  for (const tab of Object.keys(TABS)) {
+    tabButton(tab).classList.toggle("active", tab === name);
+    getById("tab-" + tab).classList.toggle("hidden", tab !== name);
+  }
+  history.replaceState(null, "", name === "members" ? location.pathname : "#" + name);
+  // Each tab fetches on first view; "רענן נתונים" reloads the one on screen.
+  if (!loadedTabs.has(name)) {
+    loadedTabs.add(name);
+    TABS[name]();
+  }
+};
+
+getById("tabs").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-tab]");
+  if (btn) activateTab(btn.dataset.tab);
+});
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Data loading
@@ -153,7 +198,7 @@ const loadData = async () => {
     const registrations = submissionsRaw.map(transformSubmissionToRegistration);
 
     render({ registrations, referrers, userRole: userIdentity.role });
-    getById("updated").textContent = "עודכן " + formatRelativeTime(new Date());
+    markUpdated();
     hide(getById("loading"));
     show(getById("content"));
   } catch (e) {
@@ -165,4 +210,4 @@ const loadData = async () => {
   }
 };
 
-getById("refresh-btn").addEventListener("click", loadData);
+getById("refresh-btn").addEventListener("click", () => TABS[activeTab]());
